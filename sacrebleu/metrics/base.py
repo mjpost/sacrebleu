@@ -349,6 +349,9 @@ class Metric(metaclass=ABCMeta):
         :return: A list where each element is a tuple of segment n-grams and
         reference lengths, as returned by `_extract_reference_info()`.
         """
+        if len({len(stream) for stream in references}) > 1:
+            raise ValueError("Reference streams must have the same length.")
+
         ref_cache = []
 
         # Decide on final number of refs here as well
