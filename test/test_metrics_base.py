@@ -2,6 +2,7 @@ from contextlib import nullcontext as does_not_raise
 
 import pytest
 
+from sacrebleu.metrics import BLEU, CHRF, TER
 from sacrebleu.metrics.base import Metric
 
 
@@ -353,3 +354,20 @@ def test_check_corpus_score_args(hyps, refs, expected_context):
     metric = ConcreteTestMetric()
     with expected_context:
         metric._check_corpus_score_args(hyps=hyps, refs=refs)
+
+
+@pytest.mark.parametrize("metric_class", [BLEU, CHRF, TER])
+@pytest.mark.parametrize("references", [[["one"], ["one", "two"]], [["one"], []]])
+def test_constructor_rejects_unequal_reference_stream_lengths(metric_class, references):
+    with pytest.raises(ValueError, match="Reference streams must have the same length"):
+        metric_class(references=references)
+
+
+@pytest.mark.parametrize("metric_class", [BLEU, CHRF, TER])
+def test_constructor_accepts_missing_alternative_references(metric_class):
+    hypotheses = ["the first reference translation", "the second reference translation"]
+    references = [hypotheses, [None, "another translation"]]
+
+    cached_score = metric_class(references=references).corpus_score(hypotheses, None)
+    direct_score = metric_class().corpus_score(hypotheses, references)
+    assert cached_score.score == direct_score.score
