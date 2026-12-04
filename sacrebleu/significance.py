@@ -95,13 +95,12 @@ def _compute_p_value(stats: np.ndarray, real_difference: float) -> float:
     :real_difference: The real statistic.
     :return: The p-value.
     """
-    # Taken from: significance/StratifiedApproximateRandomizationTest.java
+    # Adapted from: significance/StratifiedApproximateRandomizationTest.java
     # https://github.com/jhclark/multeval.git
 
-    # "the != is important. if we want to score the same system against itself
-    # having a zero difference should not be attributed to chance."
-
-    c = np.sum(stats > real_difference).item()
+    # Count trials at least as extreme as the observed statistic, including
+    # ties. Excluding ties can report significance for identical systems.
+    c = np.sum(stats >= real_difference).item()
 
     # "+1 applies here, though it only matters for small numbers of shufflings,
     # which we typically never do. it's necessary to ensure the probability of

@@ -5,6 +5,11 @@
 ### Added
 - Stricter validation of input hypotheses and references
 
+### Fixed
+- Count resampled statistics equal to the observed difference in paired-test
+  p-values. Identical systems no longer appear significantly different. This
+  changes significance results when the sampled distribution contains ties.
+
 ## 2.6.0 (2026-01-12)
 - Dropped Python 3.8, added Python 3.13 (requires-python = ">=3.9")
 - License Format: Changed to PEP 639 bare SPDX format (license = "Apache-2.0")
