@@ -118,7 +118,7 @@ class TER(Metric):
         self.tokenizer_signature = self.tokenizer.signature()
 
         if references is not None:
-            self._ref_cache = self._cache_references(references)
+            self._set_reference_cache(references)
 
     def _preprocess_segment(self, sent: str) -> str:
         """Given a sentence, apply tokenization if enabled.

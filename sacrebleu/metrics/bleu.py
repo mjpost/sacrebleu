@@ -208,7 +208,7 @@ class BLEU(Metric):
 
         if references is not None:
             # Pre-compute reference ngrams and lengths
-            self._ref_cache = self._cache_references(references)
+            self._set_reference_cache(references)
 
     @staticmethod
     def compute_bleu(correct: list[int],

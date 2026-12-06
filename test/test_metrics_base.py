@@ -2,6 +2,7 @@ from contextlib import nullcontext as does_not_raise
 
 import pytest
 
+from sacrebleu.metrics import BLEU, CHRF, TER
 from sacrebleu.metrics.base import Metric
 
 
@@ -353,3 +354,15 @@ def test_check_corpus_score_args(hyps, refs, expected_context):
     metric = ConcreteTestMetric()
     with expected_context:
         metric._check_corpus_score_args(hyps=hyps, refs=refs)
+
+
+@pytest.mark.parametrize("metric_cls", [BLEU, CHRF, TER])
+@pytest.mark.parametrize("second_ref, nrefs", [(["one", "two"], 2), (["one", None], "var")])
+def test_signature_after_reusing_cached_references(metric_cls, second_ref, nrefs):
+    hypotheses = ["one", "two"]
+    metric = metric_cls(references=[hypotheses, second_ref])
+    cached_score = metric.corpus_score(hypotheses, None).score
+    metric.corpus_score(hypotheses, [hypotheses])
+    assert metric.get_signature().info["nrefs"] == 1
+    assert metric.corpus_score(hypotheses, None).score == cached_score
+    assert metric.get_signature().info["nrefs"] == nrefs

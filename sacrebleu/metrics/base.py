@@ -338,6 +338,10 @@ class Metric(metaclass=ABCMeta):
         require different information regarding a reference segment.
         """
 
+    def _set_reference_cache(self, references: Sequence[Sequence[str]]) -> None:
+        self._ref_cache = self._cache_references(references)
+        self._cached_num_refs = self.num_refs
+
     def _cache_references(self, references: Sequence[Sequence[str]]) -> list[Any]:
         """Given the full set of document references, extract segment n-grams
         (or other necessary information) for caching purposes.
@@ -393,6 +397,7 @@ class Metric(metaclass=ABCMeta):
             ref_cache = self._cache_references(references)
         elif self._ref_cache:
             ref_cache = self._ref_cache
+            self.num_refs = self._cached_num_refs
         else:
             raise RuntimeError("No references provided and the cache is empty.")
 
