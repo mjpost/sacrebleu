@@ -104,7 +104,7 @@ class CHRF(Metric):
 
         if references is not None:
             # Pre-compute reference ngrams
-            self._ref_cache = self._cache_references(references)
+            self._set_reference_cache(references)
 
     @staticmethod
     def _get_match_statistics(hyp_ngrams: Counter, ref_ngrams: Counter) -> list[int]:
