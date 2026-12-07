@@ -278,10 +278,14 @@ def main():
             sacrelogger.error('I need a test set (-t).')
             sys.exit(1)
         for test_set in args.test_set.split(','):
-            if 'citation' not in DATASETS[test_set]:
+            dataset = DATASETS.get(test_set)
+            if dataset is None:
+                sacrelogger.error(f'Unknown test set {test_set!r}')
+                sys.exit(1)
+            if not dataset.citation:
                 sacrelogger.error(f'No citation found for {test_set}')
             else:
-                print(DATASETS[test_set].citation)
+                print(dataset.citation)
         sys.exit(0)
 
     if args.num_refs != 1 and (args.test_set is not None or len(args.refs) > 1):
