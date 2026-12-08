@@ -589,15 +589,16 @@ Out[6]: chrF2 = 59.73
 
 ### Variable Number of References
 
-Let's now remove the first reference sentence for the first system sentence `The dog bit the man.` by replacing it with either `None` or the empty string `''`.
-This allows using a variable number of reference segments per hypothesis. Observe how the signature changes from `nrefs:2` to `nrefs:var`:
+Let's now remove the first reference sentence for the first system sentence `The dog bit the man.` by replacing it with `None`.
+Each hypothesis still needs at least one reference. The empty string `''` counts as a reference, not as a missing value.
+Observe how the signature changes from `nrefs:2` to `nrefs:var`:
 
 ```python
 In [1]: from sacrebleu.metrics import BLEU, CHRF, TER
    ...:
    ...: refs = [ # First set of references
                  # 1st sentence does not have a ref here
-   ...:          ['', 'It was not unexpected.', 'The man bit him first.'],
+       ...:          [None, 'It was not unexpected.', 'The man bit him first.'],
    ...:          # Second set of references
    ...:          ['The dog had bit the man.', 'No one was surprised.', 'The man had bitten the dog.'],
    ...:        ]

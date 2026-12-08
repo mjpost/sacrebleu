@@ -343,9 +343,9 @@ class Metric(metaclass=ABCMeta):
         (or other necessary information) for caching purposes.
 
         :param references: A sequence of reference documents with document being
-        defined as a sequence of reference strings. A particular reference
-        segment can be '' or `None` to allow the use of variable number
-        of references per segment.
+        defined as a sequence of reference strings. Use `None` for a missing
+        reference when the number of references varies by segment. Each
+        segment must have at least one reference; an empty string counts.
         :return: A list where each element is a tuple of segment n-grams and
         reference lengths, as returned by `_extract_reference_info()`.
         """
@@ -354,9 +354,11 @@ class Metric(metaclass=ABCMeta):
         # Decide on final number of refs here as well
         num_refs = set()
 
-        for refs in zip(*references):
+        for segment, refs in enumerate(zip(*references), start=1):
             # Remove undefined references
             lines = [x for x in refs if x is not None]
+            if not lines:
+                raise ValueError(f"Segment {segment} has no references (all are None).")
 
             # Keep track of reference counts to allow variable reference
             # info in the signature
