@@ -36,3 +36,17 @@ def test_ter(hypotheses, references, expected_score):
     metric = sacrebleu.metrics.TER()
     score = metric.corpus_score(hypotheses, [references]).score
     assert abs(score - 100 * expected_score) < EPSILON
+
+
+def test_normalized_ter_possessive_before_punctuation():
+    ref = "That book is Alice's."
+    metric = sacrebleu.metrics.TER(normalized=True, references=[[ref]])
+
+    match = metric.sentence_score(ref, [ref])
+    assert match.num_edits == 0
+    assert match.score == 0
+
+    substitution = metric.corpus_score(["That car is Alice's."], None)
+    assert substitution.num_edits == 1
+    assert substitution.ref_length == 5
+    assert substitution.score == 20

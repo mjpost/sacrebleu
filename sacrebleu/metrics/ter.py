@@ -182,16 +182,10 @@ class TER(Metric):
         return [best_num_edits, avg_ref_len]
 
     def _extract_reference_info(self, refs: Sequence[str]) -> dict[str, Any]:
-        """Given a list of reference segments, applies pre-processing & tokenization
-        and returns list of tokens for each reference.
+        """Split each preprocessed reference segment into its tokens.
 
         :param refs: A sequence of strings.
         :return: A dictionary that will be passed to `_compute_segment_statistics()`
         through keyword arguments.
         """
-        ref_words = []
-
-        for ref in refs:
-            ref_words.append(self._preprocess_segment(ref).split())
-
-        return {'ref_words': ref_words}
+        return {'ref_words': [ref.split() for ref in refs]}
