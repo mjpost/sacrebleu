@@ -68,7 +68,11 @@ class BLEUSignature(Signature):
             if smooth_val is None:
                 smooth_val = smooth_def
 
-            smooth_str += f'[{smooth_val:.2f}]'
+            # Keep existing signatures when two decimals round-trip exactly.
+            formatted = f'{smooth_val:.2f}'
+            if float(formatted) != smooth_val:
+                formatted = str(smooth_val)
+            smooth_str += f'[{formatted}]'
 
         self.info.update({
             'case': 'lc' if args['lowercase'] else 'mixed',

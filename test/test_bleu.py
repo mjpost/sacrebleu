@@ -148,3 +148,16 @@ test_bleu_max_order = [
 def test_max_ngram_order(order, hyps, refs, expected_bleu):
     bleu = BLEU(max_ngram_order=order).corpus_score(hyps, refs)
     assert f"{bleu.score:.2f}" == expected_bleu
+
+
+@pytest.mark.parametrize("method, value, expected", [
+    ("floor", None, "floor[0.10]"),
+    ("add-k", None, "add-k[1.00]"),
+    ("floor", 0.001, "floor[0.001]"),
+    ("floor", 0.004, "floor[0.004]"),
+    ("add-k", 0.125, "add-k[0.125]"),
+])
+def test_signature_smoothing_precision(method, value, expected):
+    bleu = BLEU(smooth_method=method, smooth_value=value)
+    bleu.corpus_score(["a b c d"], [["a b c e"]])
+    assert bleu.get_signature().info["smooth"] == expected
