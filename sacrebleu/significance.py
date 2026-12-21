@@ -377,9 +377,8 @@ class PairedTest:
                 bl_mean, bl_ci = estimate_ci(np.array([x.score for x in bl_scores]))
 
             result = Result(bl_score.score, mean=bl_mean, ci=bl_ci)
-            # Use updated name for the metric
-            self._baseline_info[bl_score.name] = (bl_stats, result)
-            self.metrics[bl_score.name] = metric
+            self._baseline_info[name] = (bl_stats, result)
+            self.metrics[name] = metric
 
             # Update metric signature as well
             sig = metric.get_signature()
@@ -390,7 +389,7 @@ class PairedTest:
             if self.n_ar_confidence > 0:
                 # Bootstrap is used for AR CI as well
                 sig.update('bs', self.n_ar_confidence)
-            self._signatures[bl_score.name] = sig
+            self._signatures[name] = sig
 
     def __call__(self) -> tuple[dict[str, Signature], dict[str, list[str | Result]]]:
         """Runs the paired test either on single or multiple worker processes."""

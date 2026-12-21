@@ -3,7 +3,7 @@ from collections import defaultdict
 
 import pytest
 
-from sacrebleu.metrics import BLEU
+from sacrebleu.metrics import BLEU, TER
 from sacrebleu.significance import PairedTest, Result
 
 
@@ -105,3 +105,28 @@ def test_paired_approximate_randomization(name, expected_p_vals):
     expected_bleu_p_val = expected_p_vals[0]
     p_val = SACREBLEU_AR_P_VALS[name]
     assert abs(p_val - expected_bleu_p_val) < 1e-2
+
+
+@pytest.mark.parametrize("test_type", ["bs", "ar"])
+def test_paired_test_preserves_metric_variant_names(test_type):
+    systems = [
+        ("baseline", ["Hello world foo bar", "Goodbye world foo bar"]),
+        ("system", ["hello world foo bar", "goodbye world foo bar"]),
+    ]
+    references = [["Hello world foo bar", "Goodbye world foo bar"]]
+    metrics = {
+        "bleu": BLEU(),
+        "bleu-lc": BLEU(lowercase=True),
+        "ter": TER(),
+        "ter-cs": TER(case_sensitive=True),
+    }
+
+    signatures, scores = PairedTest(
+        systems, metrics, references, test_type=test_type, n_samples=10)()
+
+    assert list(signatures) == ["bleu", "bleu-lc", "ter", "ter-cs"]
+    assert list(scores) == ["System", "bleu", "bleu-lc", "ter", "ter-cs"]
+    assert scores["bleu"][1].score < 100
+    assert scores["bleu-lc"][1].score == pytest.approx(100)
+    assert scores["ter"][1].score == 0
+    assert scores["ter-cs"][1].score == 25
