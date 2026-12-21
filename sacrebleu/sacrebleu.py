@@ -502,7 +502,10 @@ def main():
 
         # Make it uppercase for the rest of the code
         name = name.upper()
-        metrics[name] = METRICS[name](**metric_args)
+        metric = METRICS[name](**metric_args)
+        if name == 'CHRF':
+            name = f"chrF{metric_args['beta']}" + '+' * metric_args['word_order']
+        metrics[name] = metric
 
     # Handle sentence level and quit
     if args.sentence_level:
@@ -526,7 +529,7 @@ def main():
     if num_sys == 1:
         # Single system evaluation mode
         results = []
-        for name in sorted(metrics):
+        for name in sorted(metrics, key=str.upper):
             # compute the score
             score = metrics[name].corpus_score(
                 system, references=None,
@@ -554,7 +557,7 @@ def main():
             scores['System'] = sys_names
 
             for sys_name, system in named_systems:
-                for name in sorted(metrics):
+                for name in sorted(metrics, key=str.upper):
                     score = metrics[name].corpus_score(system, references=None)
                     sigs[score.name] = metrics[name].get_signature().format(args.short)
                     scores[score.name].append(score.format(args.width, True))
