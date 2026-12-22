@@ -254,7 +254,14 @@ def main():
 
     if args.list:
         if args.test_set:
-            for pair in [args.langpair] if args.langpair else get_langpairs_for_testset(args.test_set):
+            if args.test_set not in DATASETS:
+                sacrelogger.error(f'Unknown test set {args.test_set!r}')
+                sys.exit(1)
+            langpairs = get_langpairs_for_testset(args.test_set)
+            if args.langpair and args.langpair not in langpairs:
+                sacrelogger.error(f'No such language pair {args.langpair!r}')
+                sys.exit(1)
+            for pair in [args.langpair] if args.langpair else langpairs:
                 fields = DATASETS[args.test_set].fieldnames(pair)
                 print(f'{pair}: {", ".join(fields)}')
         else:
