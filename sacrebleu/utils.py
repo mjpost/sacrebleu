@@ -499,6 +499,15 @@ def get_available_testsets_for_langpair(langpair: str) -> list[str]:
     return testsets
 
 
+def _get_raw_test_set_file(test_set: str, langpair: str) -> str:
+    from .dataset.wmt_xml import WMTXMLDataset
+
+    dataset = DATASETS[test_set]
+    if isinstance(dataset, WMTXMLDataset):
+        return dataset._get_langpair_path(langpair)
+    return os.path.join(SACREBLEU_DIR, test_set, 'raw', dataset.langpairs[langpair][0])
+
+
 def get_available_origlangs(test_sets, langpair) -> list[str]:
     """Return a list of origlang values according to the raw XML/SGM files."""
     if test_sets is None:
@@ -507,7 +516,7 @@ def get_available_origlangs(test_sets, langpair) -> list[str]:
     origlangs = set()
     for test_set in test_sets.split(','):
         dataset = DATASETS[test_set]
-        rawfile = os.path.join(SACREBLEU_DIR, test_set, 'raw', dataset.langpairs[langpair][0])
+        rawfile = _get_raw_test_set_file(test_set, langpair)
         from .dataset.wmt_xml import WMTXMLDataset
         if isinstance(dataset, WMTXMLDataset):
             for origlang in dataset._unwrap_wmt21_or_later(rawfile)['origlang']:
@@ -531,7 +540,7 @@ def get_available_subsets(test_sets, langpair) -> list[str]:
         dataset = DATASETS[test_set]
         from .dataset.wmt_xml import WMTXMLDataset
         if isinstance(dataset, WMTXMLDataset):
-            rawfile = os.path.join(SACREBLEU_DIR, test_set, 'raw', dataset.langpairs[langpair][0])
+            rawfile = _get_raw_test_set_file(test_set, langpair)
             fields = dataset._unwrap_wmt21_or_later(rawfile)
             if 'domain' in fields:
                 subsets |= set(fields['domain'])
@@ -556,7 +565,7 @@ def filter_subset(systems, test_sets, langpair, origlang, subset=None):
     indices_to_keep = []
     for test_set in test_sets.split(','):
         dataset = DATASETS[test_set]
-        rawfile = os.path.join(SACREBLEU_DIR, test_set, 'raw', dataset.langpairs[langpair][0])
+        rawfile = _get_raw_test_set_file(test_set, langpair)
         from .dataset.wmt_xml import WMTXMLDataset
         if isinstance(dataset, WMTXMLDataset):
             fields = dataset._unwrap_wmt21_or_later(rawfile)
