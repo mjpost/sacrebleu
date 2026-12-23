@@ -604,7 +604,7 @@ def filter_subset(systems, test_sets, langpair, origlang, subset=None):
 
 def print_subset_results(metrics, full_system, full_refs, args):
     w = args.width
-    origlangs = args.origlang if args.origlang else \
+    origlangs = [args.origlang] if args.origlang else \
         get_available_origlangs(args.test_set, args.langpair)
 
     if len(origlangs) == 0:
