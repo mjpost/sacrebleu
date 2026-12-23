@@ -358,8 +358,10 @@ def main():
     #################
     # Read references
     #################
-    full_refs = [[] for x in range(max(len(concat_ref_files[0]), args.num_refs))]
+    max_refs = max(len(files) for files in concat_ref_files)
+    full_refs = [[] for _ in range(max(max_refs, args.num_refs))]
     for ref_files in concat_ref_files:
+        start = len(full_refs[0])
         for refno, ref_file in enumerate(ref_files):
             for lineno, line in enumerate(smart_open(ref_file, encoding=args.encoding), 1):
                 line = line.rstrip()
@@ -375,6 +377,13 @@ def main():
                         sys.exit(17)
                     for refno, ref in enumerate(refs):
                         full_refs[refno].append(ref)
+
+        # Keep missing reference streams aligned with this test set's segments.
+        # The metrics ignore None when counting references for each segment.
+        if len(ref_files) < max_refs:
+            segment_count = len(full_refs[0]) - start
+            for stream in full_refs[len(ref_files):]:
+                stream.extend([None] * segment_count)
 
     # Decide on the number of final references, override the argument
     args.num_refs = len(full_refs)
