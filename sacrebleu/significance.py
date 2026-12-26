@@ -387,7 +387,7 @@ class PairedTest:
 
             # Num samples for bs, num trials for AR
             sig.update(self.test_type, self.n_samples)
-            if self.n_ar_confidence > 0:
+            if self.test_type == 'ar' and self.n_ar_confidence > 0:
                 # Bootstrap is used for AR CI as well
                 sig.update('bs', self.n_ar_confidence)
             self._signatures[bl_score.name] = sig
