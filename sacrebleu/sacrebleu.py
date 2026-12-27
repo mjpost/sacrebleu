@@ -465,6 +465,11 @@ def main():
         sacrelogger.error('Use paired tests (--paired) for multiple systems.')
         sys.exit(1)
 
+    # Filtering can hide missing or extra lines in the original streams.
+    if args.origlang is not None or args.subset is not None:
+        for system in full_systems:
+            sanity_check_lengths(system, full_refs, test_set=args.test_set)
+
     # Filter subsets if requested
     outputs = filter_subset(
         [*full_systems, *full_refs], args.test_set, args.langpair,

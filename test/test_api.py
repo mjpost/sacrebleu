@@ -11,6 +11,9 @@
 # express or implied. See the License for the specific language governing
 # permissions and limitations under the License.
 
+import subprocess
+import sys
+
 import pytest
 
 from sacrebleu.dataset import DATASETS
@@ -90,3 +93,18 @@ def test_api_get_langpairs_for_testset():
             else:
                 assert langpair in available
             assert "slashdot_" + langpair not in available
+
+
+@pytest.mark.parametrize("delta", [-1, 1])
+def test_origlang_requires_full_test_set(delta):
+    with open(get_reference_files("wmt17", "en-de")[0], encoding="utf-8") as fh:
+        lines = fh.readlines()
+    translations = lines[1:] if delta < 0 else ["Extra line.\n", *lines]
+    result = subprocess.run(
+        [sys.executable, "-m", "sacrebleu", "-t", "wmt17", "-l", "en-de",
+         "--origlang", "en", "-b"],
+        input="".join(translations), encoding="utf-8", capture_output=True, check=False,
+    )
+    assert result.returncode == 1
+    assert not result.stdout
+    assert "System and reference streams have different lengths." in result.stderr
