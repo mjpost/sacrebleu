@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 import multiprocessing as mp
 import os
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from typing import Any
 
 import numpy as np
@@ -57,6 +57,13 @@ def estimate_ci(scores: np.ndarray) -> tuple[float, float]:
     return (scores.mean(), ci)
 
 
+def _bootstrap_scores(stats: np.ndarray, indices: Iterable[np.ndarray],
+                      metric: Metric) -> Iterator[Score]:
+    """Gather one resample at a time, avoiding a samples × segments × stats array."""
+    for sample in indices:
+        yield metric._compute_score_from_stats(stats[sample].sum(0))
+
+
 def _bootstrap_resample(stats: list[list[int | float]],
                         metric: Metric, n_samples: int = 1000) -> tuple[str, list[Score]]:
     """Performs bootstrap resampling for a single system to estimate
@@ -76,15 +83,15 @@ def _bootstrap_resample(stats: list[list[int | float]],
     _seed = None if seed.lower() == 'none' else int(seed)
     rng = np.random.default_rng(_seed)
 
-    # The indices that'll produce all bootstrap resamples at once
-    idxs = rng.choice(len(stats), size=(n_samples, len(stats)), replace=True)
+    # Unlike paired tests, this path does not need to reuse the draws.
+    idxs = (rng.choice(len(stats), size=len(stats), replace=True)
+            for _ in range(n_samples))
 
     # convert to numpy array. float32 is more efficient
     stats_np = np.array(stats, dtype='float32')
 
     # recompute scores for all resamples
-    scores = [
-        metric._compute_score_from_stats(_s.sum(0)) for _s in stats_np[idxs]]
+    scores = list(_bootstrap_scores(stats_np, idxs, metric))
 
     return str(seed).lower(), scores
 
@@ -146,9 +153,6 @@ def _paired_ar_test(baseline_info: dict[str, tuple[np.ndarray, Result]],
     # Generate indices that'll select stats
     pos_sel = rng.integers(2, size=(n_samples, len(hypotheses)), dtype=bool)
 
-    # Flip mask to obtain selectors for system hypotheses
-    neg_sel = ~pos_sel
-
     if n_ar_confidence > 0:
         # Perform confidence estimation as well
         bs_idxs = rng.choice(
@@ -169,15 +173,20 @@ def _paired_ar_test(baseline_info: dict[str, tuple[np.ndarray, Result]],
         diff = abs(bl_result.score - sys_score.score)
 
         sacrelogger.info(f' > Performing approximate randomization test (# trials: {n_samples})')
-        # get shuffled pseudo systems
-        shuf_a = pos_sel @ bl_stats + neg_sel @ sys_stats
-        shuf_b = neg_sel @ bl_stats + pos_sel @ sys_stats
-
-        # Aggregate trial stats and compute scores for each
-        scores_a = np.array(
-            [metric._aggregate_and_compute(x).score for x in shuf_a[:, None]])
-        scores_b = np.array(
-            [metric._aggregate_and_compute(x).score for x in shuf_b[:, None]])
+        # Matrix multiplication casts boolean selectors to the statistics dtype.
+        # Bound these temporaries while retaining the same draws for every metric.
+        bl_matrix = np.asarray(bl_stats)
+        sys_matrix = np.asarray(sys_stats)
+        scores_a: list[float] = []
+        scores_b: list[float] = []
+        batch_size = 128
+        for start in range(0, n_samples, batch_size):
+            pos = pos_sel[start:start + batch_size]
+            neg = ~pos
+            shuf_a = pos @ bl_matrix + neg @ sys_matrix
+            shuf_b = neg @ bl_matrix + pos @ sys_matrix
+            scores_a.extend(metric._aggregate_and_compute(x).score for x in shuf_a[:, None])
+            scores_b.extend(metric._aggregate_and_compute(x).score for x in shuf_b[:, None])
 
         # Count the statistical difference and compute the p-value
         p = _compute_p_value(
@@ -190,7 +199,7 @@ def _paired_ar_test(baseline_info: dict[str, tuple[np.ndarray, Result]],
             sys_stats = np.array(sys_stats, dtype='float32')
             # recompute scores for all resamples
             sys_scores = np.array([
-                metric._compute_score_from_stats(_s.sum(0)).score for _s in sys_stats[bs_idxs]
+                s.score for s in _bootstrap_scores(sys_stats, bs_idxs, metric)
             ])
             res.mean, res.ci = estimate_ci(sys_scores)
 
@@ -256,10 +265,8 @@ def _paired_bs_test(baseline_info: dict[str, tuple[np.ndarray, Result]],
         diff = abs(bl_result.score - sys_score.score)
 
         sacrelogger.info(f' > Performing paired bootstrap resampling test (# resamples: {n_samples})')
-        scores_bl = np.array(
-            [metric._compute_score_from_stats(_s.sum(0)).score for _s in bl_stats[idxs]])
-        scores_sys = np.array(
-            [metric._compute_score_from_stats(_s.sum(0)).score for _s in sys_stats[idxs]])
+        scores_bl = np.array([s.score for s in _bootstrap_scores(bl_stats, idxs, metric)])
+        scores_sys = np.array([s.score for s in _bootstrap_scores(sys_stats, idxs, metric)])
 
         # Compute CI as well
         sys_mean, sys_ci = estimate_ci(scores_sys)
