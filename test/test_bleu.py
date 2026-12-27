@@ -11,6 +11,7 @@
 # express or implied. See the License for the specific language governing
 # permissions and limitations under the License.
 
+import pickle
 from collections import namedtuple
 
 import pytest
@@ -148,3 +149,24 @@ test_bleu_max_order = [
 def test_max_ngram_order(order, hyps, refs, expected_bleu):
     bleu = BLEU(max_ngram_order=order).corpus_score(hyps, refs)
     assert f"{bleu.score:.2f}" == expected_bleu
+
+
+def test_sentencepiece_pickle(tmp_path, monkeypatch):
+    spm = pytest.importorskip("sentencepiece")
+    from sacrebleu.tokenizers import tokenizer_spm
+
+    monkeypatch.setattr(tokenizer_spm, "SACREBLEU_DIR", str(tmp_path))
+    models = tmp_path / "models"
+    models.mkdir()
+    line = "This is a test."
+    spm.SentencePieceTrainer.train(
+        sentence_iterator=iter([line]), model_type="char", vocab_size=32,
+        model_prefix=str(models / "sacrebleu_tokenizer_spm"))
+
+    tokenizer = BLEU(tokenize="flores101").tokenizer
+    expected = tokenizer(line)
+    restored = pickle.loads(pickle.dumps(tokenizer))
+    assert restored(line) == expected
+    assert restored(line) == expected
+    assert restored._call.cache_info().hits == 1
+    assert tokenizer._call.cache_info().hits == 0

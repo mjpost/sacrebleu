@@ -55,6 +55,18 @@ class TokenizerSPM(BaseTokenizer):
             download_file(url, model_path)
         self.sp.Load(model_path)
 
+        self._init_cache()
+
+    def __getstate__(self):
+        state = self.__dict__.copy()
+        del state["_call"]
+        return state
+
+    def __setstate__(self, state):
+        self.__dict__.update(state)
+        self._init_cache()
+
+    def _init_cache(self):
         # Cache per instance (bound to self._tokenize, so the cache key is just
         # `line`), not via a decorator on __call__ itself. A decorator on an
         # instance method caches on (self, line): since callers like
