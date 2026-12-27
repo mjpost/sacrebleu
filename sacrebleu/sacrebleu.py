@@ -525,6 +525,9 @@ def main():
     ##############################
     if num_sys == 1:
         # Single system evaluation mode
+        is_json = args.format == 'json'
+        # A bare score cannot carry the confidence interval in JSON.
+        score_only = args.score_only and not (is_json and args.confidence)
         results = []
         for name in sorted(metrics):
             # compute the score
@@ -533,9 +536,8 @@ def main():
                 n_bootstrap=args.confidence_n if args.confidence else 1)
             # get the signature
             sig = metrics[name].get_signature().format(
-                args.short if args.format != 'json' else False)
-            results.append(
-                score.format(args.width, args.score_only, sig, args.format == 'json'))
+                args.short if not is_json else False)
+            results.append(score.format(args.width, score_only, sig, is_json))
 
         print_single_results(results, args)
 
