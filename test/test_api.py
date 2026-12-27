@@ -13,6 +13,7 @@
 
 import pytest
 
+from sacrebleu import download_test_set
 from sacrebleu.dataset import DATASETS
 from sacrebleu.utils import (
     get_available_testsets,
@@ -90,3 +91,18 @@ def test_api_get_langpairs_for_testset():
             else:
                 assert langpair in available
             assert "slashdot_" + langpair not in available
+
+
+@pytest.mark.parametrize("testset", ["wmt20/tworefs", "mtnt1.1/train"])
+def test_download_test_set(testset):
+    dataset = DATASETS[testset]
+    files = download_test_set(testset)
+    assert files == [path for pair in dataset.langpairs for path in dataset.get_files(pair)]
+
+    pair = next(iter(dataset.langpairs))
+    assert download_test_set(testset, pair) == dataset.get_files(pair)
+
+
+def test_download_test_set_invalid_langpair():
+    with pytest.raises(Exception, match="No such language pair"):
+        download_test_set("wmt20/tworefs", "xx-yy")

@@ -463,14 +463,15 @@ def download_test_set(test_set, langpair=None):
     """Downloads the specified test to the system location specified by the SACREBLEU environment variable.
 
     :param test_set: the test set to download
-    :param langpair: the language pair (needed for some datasets)
-    :return: the set of processed file names
+    :param langpair: the language pair to download, or None for all language pairs
+    :return: a list of processed file names
     """
     if test_set not in DATASETS:
         raise Exception(f"No such test set {test_set}")
     dataset = DATASETS[test_set]
-    file_paths = dataset.get_files(langpair)
-    return file_paths
+    if langpair is None:
+        return [path for pair in dataset.langpairs for path in dataset.get_files(pair)]
+    return dataset.get_files(langpair)
 
 
 def get_langpairs_for_testset(testset: str) -> list[str]:
