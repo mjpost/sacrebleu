@@ -30,7 +30,9 @@ class TokenizerJaMecab(BaseTokenizer):
         # This asserts that no user dictionary has been loaded
         assert d.next is None
 
-    @lru_cache(maxsize=2**16)
+        # Cache per tagger so a shared cache key cannot keep the tokenizer alive.
+        self._parse = lru_cache(maxsize=2**16)(self.tagger.parse)
+
     def __call__(self, line):
         """
         Tokenizes an Japanese input line using MeCab morphological analyzer.
@@ -38,9 +40,7 @@ class TokenizerJaMecab(BaseTokenizer):
         :param line: a segment to tokenize
         :return: the tokenized line
         """
-        line = line.strip()
-        sentence = self.tagger.parse(line).strip()
-        return sentence
+        return self._parse(line.strip()).strip()
 
     def signature(self):
         """
