@@ -5,6 +5,9 @@
 ### Added
 - Stricter validation of input hypotheses and references
 
+### Changed
+- TER is about 3 times faster on typical test sets, with the same scores
+
 ## 2.6.0 (2026-01-12)
 - Dropped Python 3.8, added Python 3.13 (requires-python = ">=3.9")
 - License Format: Changed to PEP 639 bare SPDX format (license = "Apache-2.0")

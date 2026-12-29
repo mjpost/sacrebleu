@@ -16,6 +16,7 @@
 
 
 import math
+from collections import Counter
 
 _COST_INS = 1
 _COST_DEL = 1
@@ -54,14 +55,22 @@ def translation_edit_rate(words_hyp: list[str], words_ref: list[str]) -> tuple[i
         return n_words_hyp, 0
 
     cached_ed = BeamEditDistance(words_ref)
+    fast_ed = BitParallelEditDistance(words_ref)
+    # Shifts only reorder the hypothesis, and no order of its words can have a
+    # lower edit distance than this.
+    n_common = sum((Counter(words_hyp) & Counter(words_ref)).values())
+    min_distance = max(n_words_hyp, n_words_ref) - n_common
     shifts = 0
 
     input_words = words_hyp
     checked_candidates = 0
     while True:
         # do shifts until they stop reducing the edit distance
+        if cached_ed(input_words)[0] <= min_distance:
+            break
+
         delta, new_input_words, checked_candidates = _shift(
-            input_words, words_ref, cached_ed, checked_candidates)
+            input_words, words_ref, cached_ed, fast_ed, checked_candidates)
 
         if checked_candidates >= _MAX_SHIFT_CANDIDATES:
             break
@@ -77,7 +86,7 @@ def translation_edit_rate(words_hyp: list[str], words_ref: list[str]) -> tuple[i
     return total_edits, n_words_ref
 
 
-def _shift(words_h: list[str], words_r: list[str], cached_ed,
+def _shift(words_h: list[str], words_r: list[str], cached_ed, fast_ed,
            checked_candidates: int) -> tuple[int, list[str], int]:
     """Attempt to shift words in hypothesis to match reference.
 
@@ -91,6 +100,8 @@ def _shift(words_h: list[str], words_r: list[str], cached_ed,
     :param words_h: Hypothesis.
     :param words_r: Reference.
     :param cached_ed: Cached edit distance.
+    :param fast_ed: Edit distance without beam search and trace, to skip most
+                    shifts that cannot be the best one.
     :param checked_candidates: Number of shift candidates that were already
                                evaluated.
     :return: (score, shifted_words, checked_candidates). Best shift and updated
@@ -103,7 +114,8 @@ def _shift(words_h: list[str], words_r: list[str], cached_ed,
     trace = _flip_trace(inv_trace)
     align, ref_err, hyp_err = trace_to_alignment(trace)
 
-    best = None
+    # not shifting at all, which only a shift that reduces the edit distance beats
+    best = (0, _MAX_SHIFT_SIZE + 1, 0, 0, words_h)
 
     for start_h, start_r, length in _find_shifted_pairs(words_h, words_r):
         # don't do the shift unless both the hypothesis was wrong and the
@@ -134,32 +146,36 @@ def _shift(words_h: list[str], words_r: list[str], cached_ed,
 
             prev_idx = idx
 
+            checked_candidates += 1
+
             shifted_words = _perform_shift(words_h, start_h, length, idx)
             assert(len(shifted_words) == len(words_h))
 
+            distance = fast_ed(shifted_words)
             # Elements of the tuple are designed to replicate Tercom ranking
             # of shifts:
             candidate = (
-                pre_score - cached_ed(shifted_words)[0],  # highest score first
+                pre_score - distance,  # highest score first
                 length,  # then, longest match first
                 -start_h,  # then, earliest match first
                 -idx,   # then, earliest target position first
                 shifted_words,
             )
+            # Beam search can only make the distance higher and the score lower
+            if candidate <= best:
+                continue
 
-            checked_candidates += 1
+            if not fast_ed.equals_beam_search(distance, len(words_h)):
+                score = pre_score - cached_ed(shifted_words)[0]
+                candidate = (score, *candidate[1:])
 
-            if not best or candidate > best:
-                best = candidate
+            best = max(best, candidate)
 
         if checked_candidates >= _MAX_SHIFT_CANDIDATES:
             break
 
-    if not best:
-        return 0, words_h, checked_candidates
-    else:
-        best_score, _, _, _, shifted_words = best
-        return best_score, shifted_words, checked_candidates
+    best_score, _, _, _, shifted_words = best
+    return best_score, shifted_words, checked_candidates
 
 
 def _perform_shift(words: list[str], start: int, length: int, target: int) -> list[str]:
@@ -472,3 +488,82 @@ class BeamEditDistance:
                 break
 
         return start_position, dist
+
+
+class BitParallelEditDistance:
+    """Edit distance without beam search and without the edit operations.
+
+    Computes a whole row of the edit distance matrix with a few operations on
+    integers that have one bit per reference word (Myers, 1999, in the form of
+    Hyyrö, 2003). A row is stored as the differences between neighboring cells:
+    bit j of `pos` / `neg` is set if the value goes up / down by one at
+    reference word j. Rows are cached by hypothesis prefix, in the same way as in
+    `BeamEditDistance`.
+
+    :param words_ref: A non-empty list of reference tokens.
+    """
+    def __init__(self, words_ref: list[str]):
+        """`BitParallelEditDistance` initializer."""
+        self._n_words_ref = len(words_ref)
+        self._mask = (1 << self._n_words_ref) - 1
+        self._last = 1 << (self._n_words_ref - 1)
+
+        # positions of each word in the reference, as bits
+        self._positions: dict[str, int] = {}
+        for i, word in enumerate(words_ref):
+            self._positions[word] = self._positions.get(word, 0) | (1 << i)
+
+        # nodes are tuples (next_nodes, pos, neg, distance)
+        self._root: tuple[dict, int, int, int] = ({}, self._mask, 0, self._n_words_ref)
+        self._cache_size = 0
+
+    def __call__(self, words_hyp: list[str]) -> int:
+        """Calculate edit distance between the reference and the hypothesis.
+
+        :param words_hyp: Words in translation hypothesis.
+        :return: Edit distance.
+        """
+        next_nodes, pos, neg, distance = self._root
+        mask = self._mask
+        for start, word in enumerate(words_hyp):
+            if word not in next_nodes:
+                break
+            next_nodes, pos, neg, distance = next_nodes[word]
+        else:
+            return distance
+
+        store = self._cache_size < _MAX_CACHE_SIZE
+        for word in words_hyp[start:]:
+            match = self._positions.get(word, 0) | neg
+            diag = (((match & pos) + pos) ^ pos) | match
+            up = neg | (mask & ~(diag | pos))
+            down = diag & pos
+            if up & self._last:
+                distance += 1
+            elif down & self._last:
+                distance -= 1
+            up = up << 1 | 1
+            down <<= 1
+            pos = (down | ~(diag | up)) & mask
+            neg = up & diag & mask
+
+            if store:
+                node: tuple[dict, int, int, int] = ({}, pos, neg, distance)
+                next_nodes[word] = node
+                next_nodes = node[0]
+                self._cache_size += 1
+
+        return distance
+
+    def equals_beam_search(self, distance: int, n_words_hyp: int) -> bool:
+        """Whether `BeamEditDistance` is certain to find this same distance.
+
+        That is so if the beam covers the whole matrix, or if a path with
+        `distance` edits cannot leave the beam. With `diff` the difference in
+        length, such a path has at most (distance + diff) / 2 insertions and at
+        most as many deletions, and gets no further than that from the
+        pseudo-diagonal. The 2 below allows for the open end of the beam and
+        for rounding.
+        """
+        diff = abs(self._n_words_ref - n_words_hyp)
+        return self._n_words_ref < _BEAM_WIDTH or distance + diff <= 2 * (_BEAM_WIDTH - 2)
