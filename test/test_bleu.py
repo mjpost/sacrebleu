@@ -17,6 +17,7 @@ import pytest
 
 import sacrebleu
 from sacrebleu.metrics import BLEU
+from sacrebleu.metrics.helpers import extract_all_word_ngrams
 
 EPSILON = 1e-8
 
@@ -148,3 +149,17 @@ test_bleu_max_order = [
 def test_max_ngram_order(order, hyps, refs, expected_bleu):
     bleu = BLEU(max_ngram_order=order).corpus_score(hyps, refs)
     assert f"{bleu.score:.2f}" == expected_bleu
+
+
+@pytest.mark.parametrize("line, start, end, expected", [
+    ('雪 雪\t雪 山', 2, 3, [(('雪', '雪'), 2), (('雪', '山'), 1),
+                        (('雪', '雪', '雪'), 1), (('雪', '雪', '山'), 1)]),
+    ('a a', 1, 5, [(('a',), 2), (('a', 'a'), 1)]),
+    ('one', 0, 1, [((), 2), (('one',), 1)]),
+    ('one', 2, 4, []),
+    ('   ', 1, 4, []),
+])
+def test_word_ngram_windows(line, start, end, expected):
+    counts, length = extract_all_word_ngrams(line, start, end)
+    assert list(counts.items()) == expected
+    assert length == len(line.split())
