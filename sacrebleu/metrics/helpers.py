@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from itertools import islice
 
 
 def extract_all_word_ngrams(line: str, min_order: int, max_order: int) -> tuple[Counter, int]:
@@ -14,14 +15,17 @@ def extract_all_word_ngrams(line: str, min_order: int, max_order: int) -> tuple[
     :return: a Counter object with n-grams counts and the sequence length.
     """
 
-    ngrams = []
     tokens = line.split()
+    ngrams: Counter[tuple[str, ...]] = Counter()
+    for n in range(min_order, min(max_order, len(tokens)) + 1):
+        if n <= 0:
+            # Preserve slice semantics for nonpositive orders.
+            ngrams.update(tuple(tokens[i:i + n]) for i in range(len(tokens) - n + 1))
+        else:
+            # Zip shifted iterators to count each window as it is produced.
+            ngrams.update(zip(*[islice(tokens, offset, None) for offset in range(n)]))
 
-    for n in range(min_order, max_order + 1):
-        for i in range(len(tokens) - n + 1):
-            ngrams.append(tuple(tokens[i: i + n]))
-
-    return Counter(ngrams), len(tokens)
+    return ngrams, len(tokens)
 
 
 def extract_word_ngrams(tokens: list[str], n: int) -> Counter:
